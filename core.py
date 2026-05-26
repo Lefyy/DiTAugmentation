@@ -108,7 +108,7 @@ def process_dataset(
             else:
                 source_class_name = str(source_class_id)
 
-            out_class_dir = output_root / safe_name(chosen_class_name)
+            out_class_dir = output_root / safe_name(str(source_class_name))
             ensure_dir(out_class_dir)
             stem = f"{dataset_name}_{ds_idx:06d}"
             out_img_path = out_class_dir / f"{stem}.png"
