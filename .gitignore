@@ -1,0 +1,5 @@
+output/
+imagenette2-160/
+cifar-10-batches-py/
+.venv/
+__pycache__/
