@@ -15,7 +15,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--classifier-batch-size", type=int, default=8)
     p.add_argument("--generation-batch-size", type=int, default=1)
     p.add_argument("--num-inference-steps", type=int, default=10)
-    p.add_argument("--guidance-scale", type=float, default=4.0)
+    p.add_argument("--guidance-scale", type=float, default=3.0)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--shuffle", action="store_true", help="Shuffle source indices before sampling")
     p.add_argument("--skip-existing", action="store_true", help="Skip images that already exist")

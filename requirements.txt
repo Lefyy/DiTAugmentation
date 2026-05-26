@@ -2,3 +2,5 @@ torch
 torchvision
 Pillow
 diffusers[torch]
+matplotlib
+scikit-learn
