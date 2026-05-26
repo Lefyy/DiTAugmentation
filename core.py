@@ -11,8 +11,8 @@ import numpy as np
 from PIL import Image
 from tqdm import tqdm
 
-from DiT import DiTGenerator
-from ResNet import ImageNetClassifier
+from models.generator import DiTGenerator
+from models.classifier import ImageNetClassifier
 from dataset_loading import get_dataset_sample
 from utils import MetadataRecord, PredictionInfo, ensure_dir, safe_name
 

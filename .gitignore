@@ -1,5 +1,5 @@
 output/
 imagenette2-160/
-cifar-10-batches-py/
+imagewoof2-160/
 .venv/
 __pycache__/

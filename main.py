@@ -5,8 +5,8 @@ from pathlib import Path
 
 import torch
 
-from DiT import DiTGenerator
-from ResNet import ImageNetClassifier
+from models.generator import DiTGenerator
+from models.classifier import ImageNetClassifier
 from cli import parse_args
 from core import process_dataset
 from dataset_loading import build_dataset
@@ -19,13 +19,8 @@ def main() -> None:
 
     device = torch.device(args.device)
 
-    dataset = build_dataset(args.dataset, cifar_root=args.cifar_root, imagenette_root=args.imagenette_root)
-
-    default_max_items = 10_000 if args.dataset == "cifar10" else 2_000
-    default_target_size = 64 if args.dataset == "cifar10" else 160
-
-    max_items = args.max_items if args.max_items is not None else default_max_items
-    target_size = args.target_size if args.target_size is not None else default_target_size
+    dataset = build_dataset(args.dataset)
+    dataset_name = Path(args.dataset).name
 
     output_root = Path(args.output_root)
     ensure_dir(output_root)
@@ -39,13 +34,13 @@ def main() -> None:
     )
 
     process_dataset(
-        dataset_name=args.dataset,
+        dataset_name=dataset_name,
         dataset=dataset,
         classifier=classifier,
         generator=generator,
         output_root=output_root,
-        max_items=max_items,
-        target_size=target_size,
+        max_items=args.max_items,
+        target_size=args.target_size,
         topk=args.topk,
         classifier_batch_size=args.classifier_batch_size,
         generation_batch_size=args.generation_batch_size,

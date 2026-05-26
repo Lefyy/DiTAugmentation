@@ -7,12 +7,10 @@ import torch
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="DiT-based augmentation pipeline")
-    p.add_argument("--dataset", choices=["cifar10", "imagenette"], required=True)
-    p.add_argument("--cifar-root", default="./cifar-10-batches-py", help="Where CIFAR-10 will be downloaded")
-    p.add_argument("--imagenette-root", default="./imagenette2-160/train/", help="ImageFolder root for Imagenette")
-    p.add_argument("--output-root", default="./output", help="Output directory, e.g. cifar10_aug")
-    p.add_argument("--max-items", type=int, default=None, help="Override the number of samples to process")
-    p.add_argument("--target-size", type=int, default=None, help="Override the final resized square size")
+    p.add_argument("--dataset", required=True, help="Path to an ImageFolder dataset")
+    p.add_argument("--output-root", default="./output", help="Output directory")
+    p.add_argument("--max-items", type=int, default=2_000, help="Number of samples to process")
+    p.add_argument("--target-size", type=int, default=160, help="Final resized square size")
     p.add_argument("--topk", type=int, default=1)
     p.add_argument("--classifier-batch-size", type=int, default=8)
     p.add_argument("--generation-batch-size", type=int, default=1)
