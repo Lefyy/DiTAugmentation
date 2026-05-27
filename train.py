@@ -30,7 +30,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--early-stopping-patience",
         type=int,
-        default=10,
+        default=15,
         help="Stop if val_loss does not improve for N epochs. 0 disables early stopping",
     )
     parser.add_argument(
