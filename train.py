@@ -27,6 +27,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--randaugment", action="store_true", help="Enable RandAugment for train transforms")
     parser.add_argument("--mixup-alpha", type=float, default=0.0, help="MixUp alpha. 0 disables MixUp")
     parser.add_argument("--cutmix-alpha", type=float, default=0.0, help="CutMix alpha. 0 disables CutMix")
+    parser.add_argument(
+        "--early-stopping-patience",
+        type=int,
+        default=0,
+        help="Stop if val_loss does not improve for N epochs. 0 disables early stopping",
+    )
+    parser.add_argument(
+        "--early-stopping-min-delta",
+        type=float,
+        default=0.0,
+        help="Minimum val_loss decrease to count as an improvement",
+    )
     return parser.parse_args()
 
 
@@ -174,6 +186,7 @@ def main() -> None:
     val_accs: list[float] = []
     best_val_loss = float("inf")
     best_model_path = results_dir / "best_resnet18.pt"
+    epochs_without_improvement = 0
 
     for epoch in range(1, args.epochs + 1):
         train_loss, train_acc = run_epoch(model, train_loader, criterion, optimizer, device, batch_augment=batch_augment)
@@ -190,10 +203,20 @@ def main() -> None:
             f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
         )
 
-        if val_loss < best_val_loss:
+        if val_loss < (best_val_loss - args.early_stopping_min_delta):
             best_val_loss = val_loss
+            epochs_without_improvement = 0
             torch.save(model.state_dict(), best_model_path)
             print(f"Saved best model with val_loss={val_loss:.4f} to {best_model_path}")
+        else:
+            epochs_without_improvement += 1
+
+        if args.early_stopping_patience > 0 and epochs_without_improvement >= args.early_stopping_patience:
+            print(
+                f"Early stopping at epoch {epoch}: no val_loss improvement "
+                f"for {args.early_stopping_patience} epoch(s)"
+            )
+            break
 
     model.load_state_dict(torch.load(best_model_path, map_location=device))
     _, _, y_true, y_pred = evaluate(model, test_loader, criterion, device)
