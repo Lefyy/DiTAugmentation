@@ -13,8 +13,8 @@ from tqdm import tqdm
 
 from models.generator import DiTGenerator
 from models.classifier import ImageNetClassifier
-from dataset_loading import get_dataset_sample
-from utils import MetadataRecord, PredictionInfo, ensure_dir, safe_name
+from augmentation.dataset_loading import get_dataset_sample
+from augmentation.utils import MetadataRecord, PredictionInfo, ensure_dir, safe_name
 
 
 def resize_image(img: Image.Image, size: int) -> Image.Image:

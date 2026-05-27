@@ -7,10 +7,10 @@ import torch
 
 from models.generator import DiTGenerator
 from models.classifier import ImageNetClassifier
-from cli import parse_args
-from core import process_dataset
-from dataset_loading import build_dataset
-from utils import ensure_dir, seed_everything
+from augmentation.cli import parse_args
+from augmentation.core import process_dataset
+from augmentation.dataset_loading import build_dataset
+from augmentation.utils import ensure_dir, seed_everything
 
  
 def main() -> None:

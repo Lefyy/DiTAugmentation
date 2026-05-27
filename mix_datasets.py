@@ -25,73 +25,87 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def copy_primary_dataset(primary_root: Path, output_root: Path, train_dir_name: str) -> Path:
-    train_root = primary_root / train_dir_name
-    if not train_root.exists() or not train_root.is_dir():
-        raise FileNotFoundError(f"Train directory not found: {train_root}")
+def copy_primary_dataset(primary_root: Path, output_root: Path, train_dir_name: str) -> tuple[Path, Path]:
+    primary_train_root = primary_root / train_dir_name
+    if not primary_train_root.exists() or not primary_train_root.is_dir():
+        raise FileNotFoundError(f"Train directory not found: {primary_train_root}")
 
+    output_train_root = output_root / train_dir_name
     output_root.mkdir(parents=True, exist_ok=True)
-    for split in (train_dir_name, "val", "test"):
+    for split in ("val", "test"):
         src = primary_root / split
         if src.exists() and src.is_dir():
             shutil.copytree(src, output_root / split, dirs_exist_ok=True)
+    if output_train_root.exists():
+        shutil.rmtree(output_train_root)
+    output_train_root.mkdir(parents=True, exist_ok=True)
 
-    return output_root / train_dir_name
+    return primary_train_root, output_train_root
 
 
 def mix_into_train(
-    train_root: Path,
+    primary_train_root: Path,
+    output_train_root: Path,
     secondary_dataset_root: Path,
     mix_percent: float,
     seed: int,
     copy_mode: str,
-) -> tuple[int, int, int]:
+) -> tuple[int, int, int, int]:
     if not secondary_dataset_root.exists() or not secondary_dataset_root.is_dir():
         raise FileNotFoundError(f"Secondary dataset directory not found: {secondary_dataset_root}")
     if mix_percent < 0 or mix_percent > 100:
         raise ValueError("mix_percent must be in range [0, 100]")
 
-    class_pngs: dict[str, list[Path]] = {}
+    primary_samples: list[tuple[str, Path]] = []
+    for class_dir in sorted(p for p in primary_train_root.iterdir() if p.is_dir()):
+        for png in sorted(class_dir.glob("*.png")):
+            primary_samples.append((class_dir.name, png))
+
+    secondary_samples: list[tuple[str, Path]] = []
     for class_dir in sorted(p for p in secondary_dataset_root.iterdir() if p.is_dir()):
-        pngs = sorted(class_dir.glob("*.png"))
-        if pngs:
-            class_pngs[class_dir.name] = pngs
+        for png in sorted(class_dir.glob("*.png")):
+            secondary_samples.append((class_dir.name, png))
 
-    if not class_pngs:
-        return 0, 0, 0
-
-    min_class_size = min(len(files) for files in class_pngs.values())
-    per_class_to_copy = int(min_class_size * mix_percent / 100.0)
+    if not primary_samples:
+        return 0, 0, 0, 0
 
     rng = random.Random(seed)
+    total_size = len(primary_samples)
+    secondary_target = int(total_size * mix_percent / 100.0)
+    secondary_target = min(secondary_target, len(secondary_samples))
+    primary_target = total_size - secondary_target
+
+    selected_primary = rng.sample(primary_samples, primary_target) if primary_target > 0 else []
+    selected_secondary = rng.sample(secondary_samples, secondary_target) if secondary_target > 0 else []
+
+    selected = selected_primary + selected_secondary
+    rng.shuffle(selected)
     copied = 0
     skipped = 0
 
-    for class_name, pngs in class_pngs.items():
-        target_class_dir = train_root / class_name
+    for class_name, src in selected:
+        target_class_dir = output_train_root / class_name
         target_class_dir.mkdir(parents=True, exist_ok=True)
+        dst = target_class_dir / src.name
+        if dst.exists() and copy_mode == "skip":
+            skipped += 1
+            continue
+        shutil.copy2(src, dst)
+        copied += 1
 
-        selected = rng.sample(pngs, per_class_to_copy) if per_class_to_copy > 0 else []
-        for src in selected:
-            dst = target_class_dir / src.name
-            if dst.exists() and copy_mode == "skip":
-                skipped += 1
-                continue
-            shutil.copy2(src, dst)
-            copied += 1
-
-    return copied, skipped, per_class_to_copy
+    return copied, skipped, primary_target, secondary_target
 
 
 def main() -> None:
     args = parse_args()
-    train_root = copy_primary_dataset(
+    primary_train_root, output_train_root = copy_primary_dataset(
         primary_root=Path(args.primary_dataset_root),
         output_root=Path(args.output_root),
         train_dir_name=args.train_dir_name,
     )
-    copied, skipped, per_class_to_copy = mix_into_train(
-        train_root=train_root,
+    copied, skipped, primary_count, secondary_count = mix_into_train(
+        primary_train_root=primary_train_root,
+        output_train_root=output_train_root,
         secondary_dataset_root=Path(args.secondary_dataset_root),
         mix_percent=args.mix_percent,
         seed=args.seed,
@@ -99,7 +113,7 @@ def main() -> None:
     )
     print(
         f"Done. Copied PNG files: {copied}. Skipped existing files: {skipped}. "
-        f"Sampled per class from secondary: {per_class_to_copy}."
+        f"Selected from primary: {primary_count}. Selected from secondary: {secondary_count}."
     )
 
 

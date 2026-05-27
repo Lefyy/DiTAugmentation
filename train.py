@@ -12,17 +12,17 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 from torchvision.transforms import v2
 from torchvision.datasets import ImageFolder
-from torchvision.models import ResNet18_Weights, resnet18
+from torchvision.models import resnet18
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train ResNet18 on a subset_dataset output")
     parser.add_argument("--dataset-root", required=True, help="Path with train/val/test folders")
     parser.add_argument("--results-dir", default="results", help="Where to save weights, plots and reports")
-    parser.add_argument("--epochs", type=int, default=10)
+    parser.add_argument("--epochs", type=int, default=150)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--num-workers", type=int, default=2)
+    parser.add_argument("--num-workers", type=int, default=8)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--randaugment", action="store_true", help="Enable RandAugment for train transforms")
     parser.add_argument("--mixup-alpha", type=float, default=0.0, help="MixUp alpha. 0 disables MixUp")
@@ -30,7 +30,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--early-stopping-patience",
         type=int,
-        default=0,
+        default=10,
         help="Stop if val_loss does not improve for N epochs. 0 disables early stopping",
     )
     parser.add_argument(
@@ -165,7 +165,7 @@ def main() -> None:
     test_loader = DataLoader(test_ds, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
 
     device = torch.device(args.device)
-    model = resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)
+    model = resnet18(weights=None)
     model.fc = nn.Linear(model.fc.in_features, len(train_ds.classes))
     model.to(device)
 
