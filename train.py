@@ -10,6 +10,7 @@ from sklearn.metrics import classification_report
 from torch import nn
 from torch.utils.data import DataLoader
 from torchvision import transforms
+from torchvision.transforms import v2
 from torchvision.datasets import ImageFolder
 from torchvision.models import ResNet18_Weights, resnet18
 
@@ -23,23 +24,28 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--num-workers", type=int, default=2)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    parser.add_argument("--randaugment", action="store_true", help="Enable RandAugment for train transforms")
+    parser.add_argument("--mixup-alpha", type=float, default=0.0, help="MixUp alpha. 0 disables MixUp")
+    parser.add_argument("--cutmix-alpha", type=float, default=0.0, help="CutMix alpha. 0 disables CutMix")
     return parser.parse_args()
 
 
-def build_datasets(dataset_root: Path):
+def build_datasets(dataset_root: Path, use_randaugment: bool):
     imagenet_mean = (0.485, 0.456, 0.406)
     imagenet_std = (0.229, 0.224, 0.225)
-    train_tfms = transforms.Compose(
+    train_tfm_list = [transforms.Resize((160, 160)), transforms.RandomHorizontalFlip()]
+    if use_randaugment:
+        train_tfm_list.append(transforms.RandAugment())
+    train_tfm_list.extend(
         [
-            transforms.Resize((224, 224)),
-            transforms.RandomHorizontalFlip(),
             transforms.ToTensor(),
             transforms.Normalize(mean=imagenet_mean, std=imagenet_std),
         ]
     )
+    train_tfms = transforms.Compose(train_tfm_list)
     eval_tfms = transforms.Compose(
         [
-            transforms.Resize((224, 224)),
+            transforms.Resize((160, 160)),
             transforms.ToTensor(),
             transforms.Normalize(mean=imagenet_mean, std=imagenet_std),
         ]
@@ -51,7 +57,7 @@ def build_datasets(dataset_root: Path):
     return train_ds, val_ds, test_ds
 
 
-def run_epoch(model, loader, criterion, optimizer, device: torch.device):
+def run_epoch(model, loader, criterion, optimizer, device: torch.device, batch_augment=None):
     model.train()
     total_loss = 0.0
     total_correct = 0
@@ -60,6 +66,9 @@ def run_epoch(model, loader, criterion, optimizer, device: torch.device):
     for images, labels in loader:
         images = images.to(device)
         labels = labels.to(device)
+        if batch_augment is not None:
+            labels = nn.functional.one_hot(labels, num_classes=model.fc.out_features).float()
+            images, labels = batch_augment(images, labels)
         optimizer.zero_grad()
         logits = model(images)
         loss = criterion(logits, labels)
@@ -67,7 +76,8 @@ def run_epoch(model, loader, criterion, optimizer, device: torch.device):
         optimizer.step()
 
         total_loss += loss.item() * labels.size(0)
-        total_correct += (logits.argmax(dim=1) == labels).sum().item()
+        target_labels = labels.argmax(dim=1) if labels.ndim == 2 else labels
+        total_correct += (logits.argmax(dim=1) == target_labels).sum().item()
         total_samples += labels.size(0)
 
     return total_loss / total_samples, total_correct / total_samples
@@ -136,7 +146,7 @@ def main() -> None:
     results_dir = Path(args.results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    train_ds, val_ds, test_ds = build_datasets(dataset_root)
+    train_ds, val_ds, test_ds = build_datasets(dataset_root, args.randaugment)
 
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=args.num_workers)
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
@@ -149,6 +159,14 @@ def main() -> None:
 
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+    batch_augment = None
+    mix_transforms = []
+    if args.mixup_alpha > 0:
+        mix_transforms.append(v2.MixUp(num_classes=len(train_ds.classes), alpha=args.mixup_alpha))
+    if args.cutmix_alpha > 0:
+        mix_transforms.append(v2.CutMix(num_classes=len(train_ds.classes), alpha=args.cutmix_alpha))
+    if mix_transforms:
+        batch_augment = v2.RandomChoice(mix_transforms)
 
     train_losses: list[float] = []
     val_losses: list[float] = []
@@ -158,7 +176,7 @@ def main() -> None:
     best_model_path = results_dir / "best_resnet18.pt"
 
     for epoch in range(1, args.epochs + 1):
-        train_loss, train_acc = run_epoch(model, train_loader, criterion, optimizer, device)
+        train_loss, train_acc = run_epoch(model, train_loader, criterion, optimizer, device, batch_augment=batch_augment)
         val_loss, val_acc, _, _ = evaluate(model, val_loader, criterion, device)
 
         train_losses.append(train_loss)
