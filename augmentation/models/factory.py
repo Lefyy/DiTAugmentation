@@ -7,7 +7,7 @@ import torch
 
 def build_generator(args: argparse.Namespace, device: torch.device):
     if args.generator == "dit":
-        from models.generator import DiTGenerator
+        from augmentation.models.generator import DiTGenerator
 
         return DiTGenerator(
             model_id="facebook/DiT-XL-2-256",
@@ -16,7 +16,7 @@ def build_generator(args: argparse.Namespace, device: torch.device):
             guidance_scale=args.guidance_scale,
         )
     if args.generator == "biggan":
-        from models.biggan import BigGANGenerator
+        from augmentation.models.biggan import BigGANGenerator
 
         return BigGANGenerator(
             model_id=args.biggan_model,
@@ -24,7 +24,7 @@ def build_generator(args: argparse.Namespace, device: torch.device):
             truncation=args.biggan_truncation,
         )
     if args.generator == "ddpm":
-        from models.ddpm import DDPMGenerator
+        from augmentation.models.ddpm import DDPMGenerator
 
         return DDPMGenerator(
             checkpoint_url=args.ddpm_checkpoint_url,

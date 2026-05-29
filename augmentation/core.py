@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 from tqdm import tqdm
 
-from models.classifier import ImageNetClassifier
+from augmentation.models.classifier import ImageNetClassifier
 from augmentation.dataset_loading import get_dataset_sample
 from augmentation.utils import MetadataRecord, PredictionInfo, ensure_dir, safe_name
 

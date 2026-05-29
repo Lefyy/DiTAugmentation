@@ -5,8 +5,8 @@ from pathlib import Path
 
 import torch
 
-from models.classifier import ImageNetClassifier
-from models.factory import build_generator
+from augmentation.models.classifier import ImageNetClassifier
+from augmentation.models.factory import build_generator
 from augmentation.cli import parse_args
 from augmentation.core import process_dataset
 from augmentation.dataset_loading import build_dataset
