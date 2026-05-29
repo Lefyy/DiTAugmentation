@@ -11,7 +11,6 @@ import numpy as np
 from PIL import Image
 from tqdm import tqdm
 
-from models.generator import DiTGenerator
 from models.classifier import ImageNetClassifier
 from augmentation.dataset_loading import get_dataset_sample
 from augmentation.utils import MetadataRecord, PredictionInfo, ensure_dir, safe_name
@@ -40,7 +39,7 @@ def process_dataset(
     dataset_name: str,
     dataset,
     classifier: ImageNetClassifier,
-    generator: DiTGenerator,
+    generator,
     output_root: Path,
     target_size: int,
     max_items: int,
@@ -126,7 +125,7 @@ def process_dataset(
                 generation_seed=base_seed * 1_000_000 + ds_idx,
                 output_path=str(out_img_path),
                 output_size=target_size,
-                native_size=256,
+                native_size=getattr(generator, "native_size", 256),
                 classifier_name="torchvision/resnet50-IMAGENET1K_V2",
                 generator_name=generator.model_id,
                 timestamp_unix=time.time(),

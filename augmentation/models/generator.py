@@ -18,6 +18,7 @@ class DiTGenerator:
         guidance_scale: float = 4.0,
     ):
         self.model_id = model_id
+        self.native_size = 256
         self.device = device
         self.num_inference_steps = num_inference_steps
         self.guidance_scale = guidance_scale

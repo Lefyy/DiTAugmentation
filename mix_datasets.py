@@ -22,6 +22,14 @@ def parse_args() -> argparse.Namespace:
         default="skip",
         help="How to handle name collisions in target class folders",
     )
+    p.add_argument(
+    "--append-secondary",
+    action="store_true",
+    help=(
+        "If set, keep 100%% of primary dataset and append mix_percent "
+        "from secondary. Otherwise replace part of primary with secondary."
+    ),
+)
     return p.parse_args()
 
 
@@ -50,33 +58,52 @@ def mix_into_train(
     mix_percent: float,
     seed: int,
     copy_mode: str,
+    append_secondary: bool,
 ) -> tuple[int, int, int, int]:
     if not secondary_dataset_root.exists() or not secondary_dataset_root.is_dir():
         raise FileNotFoundError(f"Secondary dataset directory not found: {secondary_dataset_root}")
     if mix_percent < 0 or mix_percent > 100:
         raise ValueError("mix_percent must be in range [0, 100]")
 
+    EXTS = ["*.png", "*.jpg", "*.jpeg"]
+
     primary_samples: list[tuple[str, Path]] = []
     for class_dir in sorted(p for p in primary_train_root.iterdir() if p.is_dir()):
-        for png in sorted(class_dir.glob("*.png")):
-            primary_samples.append((class_dir.name, png))
+        for ext in EXTS:
+            for img in sorted(class_dir.glob(ext)):
+                primary_samples.append((class_dir.name, img))
 
     secondary_samples: list[tuple[str, Path]] = []
     for class_dir in sorted(p for p in secondary_dataset_root.iterdir() if p.is_dir()):
-        for png in sorted(class_dir.glob("*.png")):
-            secondary_samples.append((class_dir.name, png))
+        for ext in EXTS:
+            for img in sorted(class_dir.glob(ext)):
+                secondary_samples.append((class_dir.name, img))
 
     if not primary_samples:
         return 0, 0, 0, 0
 
     rng = random.Random(seed)
     total_size = len(primary_samples)
+
     secondary_target = int(total_size * mix_percent / 100.0)
     secondary_target = min(secondary_target, len(secondary_samples))
-    primary_target = total_size - secondary_target
 
-    selected_primary = rng.sample(primary_samples, primary_target) if primary_target > 0 else []
-    selected_secondary = rng.sample(secondary_samples, secondary_target) if secondary_target > 0 else []
+    if append_secondary:
+        primary_target = total_size
+    else:
+        primary_target = total_size - secondary_target
+
+    selected_primary = (
+        rng.sample(primary_samples, primary_target)
+        if primary_target < len(primary_samples)
+        else list(primary_samples)
+    )
+
+    selected_secondary = (
+        rng.sample(secondary_samples, secondary_target)
+        if secondary_target > 0
+        else []
+    )
 
     selected = selected_primary + selected_secondary
     rng.shuffle(selected)
@@ -110,6 +137,7 @@ def main() -> None:
         mix_percent=args.mix_percent,
         seed=args.seed,
         copy_mode=args.copy_mode,
+        append_secondary=args.append_secondary,
     )
     print(
         f"Done. Copied PNG files: {copied}. Skipped existing files: {skipped}. "

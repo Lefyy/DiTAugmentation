@@ -4,3 +4,5 @@ Pillow
 diffusers[torch]
 matplotlib
 scikit-learn
+pytorch-pretrained-biggan
+git+https://github.com/openai/guided-diffusion.git

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import torch
 
-from models.generator import DiTGenerator
 from models.classifier import ImageNetClassifier
+from models.factory import build_generator
 from augmentation.cli import parse_args
 from augmentation.core import process_dataset
 from augmentation.dataset_loading import build_dataset
@@ -26,12 +26,7 @@ def main() -> None:
     ensure_dir(output_root)
 
     classifier = ImageNetClassifier(device=device)
-    generator = DiTGenerator(
-        model_id="facebook/DiT-XL-2-256",
-        device=device,
-        num_inference_steps=args.num_inference_steps,
-        guidance_scale=args.guidance_scale,
-    )
+    generator = build_generator(args, device)
 
     process_dataset(
         dataset_name=dataset_name,
@@ -46,7 +41,7 @@ def main() -> None:
         generation_batch_size=args.generation_batch_size,
         skip_existing=args.skip_existing,
         shuffle=args.shuffle,
-        base_seed=42,
+        base_seed=args.seed,
     )
 
 
