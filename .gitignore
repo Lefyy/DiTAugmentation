@@ -5,3 +5,4 @@ imagenette-200-subset/
 imagewoof-200-subset/
 .venv/
 __pycache__/
+runs/

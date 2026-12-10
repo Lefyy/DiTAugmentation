@@ -14,6 +14,7 @@ from tqdm import tqdm
 from augmentation.models.classifier import ImageNetClassifier
 from augmentation.dataset_loading import get_dataset_sample
 from augmentation.utils import MetadataRecord, PredictionInfo, ensure_dir, safe_name
+from experiment_control import Runtime
 
 
 def resize_image(img: Image.Image, size: int) -> Image.Image:
@@ -49,15 +50,34 @@ def process_dataset(
     base_seed: int,
     shuffle: bool,
     skip_existing: bool,
+    runtime: Runtime | None = None,
 ) -> None:
+    runtime = runtime or Runtime()
     ensure_dir(output_root)
     metadata_path = output_root / "metadata.jsonl"
 
     indices = iterate_indices(len(dataset), max_items, shuffle=shuffle, seed=base_seed)
     total = len(indices)
+    expected_metadata: list[Path] = []
+
+    def output_path(index: int, label: int) -> Path:
+        name = dataset.classes[label]
+        return output_root / safe_name(name) / f"{dataset_name}_{index:06d}.png"
 
     for start in tqdm(range(0, total, classifier_batch_size), desc=f"Classifying {dataset_name}"):
+        runtime.check_pause()
         batch_indices = indices[start : start + classifier_batch_size]
+        if runtime.managed:
+            pending = []
+            for index in batch_indices:
+                path = output_path(index, dataset.samples[index][1])
+                metadata = path.with_suffix(".json")
+                expected_metadata.append(metadata)
+                if not skip_existing or not (path.is_file() and metadata.is_file()):
+                    pending.append(index)
+            batch_indices = pending
+            if not batch_indices:
+                continue
 
         pil_images: list[Image.Image] = []
         source_labels: list[int] = []
@@ -68,7 +88,10 @@ def process_dataset(
             source_labels.append(label)
             source_paths.append(str(path) if path is not None else None)
 
+        started = time.monotonic()
         top_ids, top_probs = classifier.predict_topk(pil_images, topk=topk)
+        runtime.yield_gpu(started)
+        runtime.check_pause()
 
         selected_class_ids: list[int] = []
         selected_seeds: list[int] = []
@@ -137,24 +160,45 @@ def process_dataset(
             desc=f"Generating {dataset_name}",
             leave=False,
         ):
+            runtime.check_pause()
             g_class_ids = selected_class_ids[g_start : g_start + generation_batch_size]
             g_seeds = selected_seeds[g_start : g_start + generation_batch_size]
             g_records = selected_records[g_start : g_start + generation_batch_size]
 
+            started = time.monotonic()
             generated = generator.generate(g_class_ids, g_seeds)
-
-            print(f"Generated images")
+            if len(generated) != len(g_records):
+                raise RuntimeError(f"Expected {len(g_records)} generated images, got {len(generated)}")
+            runtime.yield_gpu(started)
 
             for img, record in zip(generated, g_records):
                 out_path = Path(record.output_path)
-                if skip_existing and out_path.exists():
+                if skip_existing and not runtime.managed and out_path.exists():
                     continue
 
                 img = resize_image(img, target_size)
-                img.save(out_path)
-
                 meta_path = out_path.with_suffix(".json")
-                with meta_path.open("w", encoding="utf-8") as f:
-                    json.dump(dataclasses.asdict(record), f, ensure_ascii=False, indent=2)
+                if runtime.managed:
+                    image_temp = out_path.with_suffix(".png.tmp")
+                    meta_temp = meta_path.with_suffix(".json.tmp")
+                    img.save(image_temp, format="PNG")
+                    meta_temp.write_text(
+                        json.dumps(dataclasses.asdict(record), ensure_ascii=False, indent=2), encoding="utf-8",
+                    )
+                    image_temp.replace(out_path)
+                    meta_temp.replace(meta_path)
+                else:
+                    img.save(out_path)
+                    with meta_path.open("w", encoding="utf-8") as f:
+                        json.dump(dataclasses.asdict(record), f, ensure_ascii=False, indent=2)
+                    append_jsonl(metadata_path, record)
+            runtime.check_pause()
 
-                append_jsonl(metadata_path, record)
+    if runtime.managed:
+        manifest_temp = metadata_path.with_suffix(".jsonl.tmp")
+        with manifest_temp.open("w", encoding="utf-8") as manifest:
+            for meta_path in expected_metadata:
+                runtime.check_pause()
+                record = json.loads(meta_path.read_text(encoding="utf-8"))
+                manifest.write(json.dumps(record, ensure_ascii=False) + "\n")
+        manifest_temp.replace(metadata_path)

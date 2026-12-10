@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import shutil
 from pathlib import Path
@@ -48,6 +49,8 @@ def create_subset(
                 f"Class '{class_dir.name}' has only {len(files)} images, requested {images_per_class}"
             )
 
+        if os.environ.get("DIT_EXPERIMENT_PAUSE"):
+            files.sort()
         rng.shuffle(files)
         selected = files[:images_per_class]
 
